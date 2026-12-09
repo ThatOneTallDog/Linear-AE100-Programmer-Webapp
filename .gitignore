@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Rosters and backups contain names, phone numbers and door codes. Never commit them.
+*.csv
+*-backup-*.json
+/data/
