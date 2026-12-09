@@ -4,13 +4,15 @@ import type { AudioProfile } from '../audio/profile'
 import { type Step, isKey, keys, renderSteps } from '../core/keys'
 import type { Issue } from '../core/model/validate'
 import { hasErrors } from '../core/model/validate'
-import { type Project, type SyncState, emptySnapshot } from '../core/model/types'
+import { type Project, type SessionRecord, type SyncState, emptySnapshot } from '../core/model/types'
 import { describePattern } from '../core/protocol/beeps'
 import { type Dialect, build } from '../core/protocol/builders'
 import { type Decision, type Problem, type RunnableOperation, type Transport, runOperations } from '../core/session/runner'
 import { Ae100Simulator, SimulatorTransport } from '../core/session/simulator'
-import { type Change, DEFAULT_TIMING, applyChange, buildPlan, estimateMs } from '../core/sync/plan'
+import { type Change, DEFAULT_TIMING, buildPlan, estimateMs } from '../core/sync/plan'
+import { type TrackedOperation, beginSession, dismissSession, endSession, isInterrupted, operationEnded, operationStarted, uncertainCount } from '../core/sync/progress'
 import { AudioSetupFields } from './AudioSetupFields'
+import { ResumeBanner } from './ResumeBanner'
 
 interface Props {
   project: Project
@@ -33,6 +35,17 @@ const MODES: { id: Mode; title: string; detail: string }[] = [
   { id: 'simulator', title: 'Simulator (no call)', detail: 'Runs against a built-in virtual AE-100 so you can rehearse. Nothing is sent anywhere.' },
 ]
 
+/**
+ * Start time of a real session still running in this page. It outlives the tab
+ * being switched away and back, so a stored 'running' record that matches it is
+ * not mistaken for one cut short by closing the page.
+ */
+let liveSessionStartedAt: string | null = null
+
+const isFrame = (op: SessionOp) => op.id === 'login' || op.id === 'exit'
+const tracked = (op: SessionOp): TrackedOperation => ({ title: op.title, change: op.change, counts: !isFrame(op) })
+const now = () => new Date().toISOString()
+
 const formatDuration = (ms: number) => {
   const s = Math.round(ms / 1000)
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
@@ -46,13 +59,14 @@ export function ProgramTab({ project, sync, issues, setSync, audio: profile, set
   const [log, setLog] = useState<string[]>([])
   const [progress, setProgress] = useState<{ index: number; total: number; title: string } | null>(null)
   const [problem, setProblem] = useState<{ problem: Problem; resolve: (d: Decision) => void } | null>(null)
-  const [guided, setGuided] = useState<{ ops: SessionOp[]; index: number; fullSync: boolean; skipped: number } | null>(null)
+  const [guided, setGuided] = useState<{ ops: SessionOp[]; index: number; fullSync: boolean; skipped: number; previous: SessionRecord | null } | null>(null)
   const [rawKeys, setRawKeys] = useState('')
   const [utility, setUtility] = useState('relayRelease')
   const [utilityValue, setUtilityValue] = useState('')
   const abortRef = useRef<AbortController | null>(null)
   const simRef = useRef(new Ae100Simulator())
   const logRef = useRef<HTMLPreElement>(null)
+  const passwordRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight })
   }, [log])
@@ -73,20 +87,33 @@ export function ProgramTab({ project, sync, issues, setSync, audio: profile, set
     ...(opts.exit === false ? [] : [{ id: 'exit', title: 'Exit programming mode', steps: build.exit(d) }]),
   ]
 
-  const record = (op: SessionOp) => {
-    // Rehearsals against the simulator must not change the record of the real unit.
-    if (op.change && mode !== 'simulator') {
-      const change = op.change
-      setSync((s) => ({ ...s, snapshot: applyChange(s.snapshot, change), lastSyncedAt: new Date().toISOString() }))
-    }
+  /**
+   * Session bookkeeping (core/sync/progress.ts): the session record and the snapshot,
+   * including which targets are uncertain, are written as the session goes, so the
+   * stored state is safe to plan from even if the page is closed mid-operation.
+   * Rehearsals against the simulator must not change the record of the real unit.
+   */
+  const record = (runMode: Mode, update: (s: SyncState) => SyncState) => {
+    if (runMode !== 'simulator') setSync(update)
   }
 
-  async function run(ops: SessionOp[], fullSync: boolean) {
+  async function run(ops: SessionOp[], fullSync: boolean, runMode: Mode = mode) {
+    // Resume passes the interrupted session's mode before the selector re-renders; everything below uses it.
+    const mode = runMode
+    const previous = sync.lastSession ?? null
+    const startedAt = now()
+    if (mode !== 'simulator') {
+      const work = ops.filter((op) => !isFrame(op))
+      const info = { mode, kind: fullSync ? 'sync' : 'tool', title: fullSync ? 'Sync' : (work[0]?.title ?? 'Tool'), total: work.length } as const
+      setSync((s) => beginSession(s, info, startedAt))
+    }
     setLog([])
     if (mode === 'guided') {
-      setGuided({ ops, index: 0, fullSync, skipped: 0 })
+      setGuided({ ops, index: 0, fullSync, skipped: 0, previous })
+      if (ops[0]) record(mode, (s) => operationStarted(s, tracked(ops[0]!)))
       return
     }
+    if (mode !== 'simulator') liveSessionStartedAt = startedAt
     setRunning(true)
     const controller = new AbortController()
     abortRef.current = controller
@@ -119,21 +146,26 @@ export function ProgramTab({ project, sync, issues, setSync, audio: profile, set
           if (e.type === 'operation-start') {
             setProgress({ index: e.index, total: e.total, title: e.operation.title })
             say(`▶ ${e.operation.title}`)
+            // Before the first key goes out: the target is uncertain until the unit acknowledges it.
+            record(mode, (s) => operationStarted(s, tracked(e.operation as SessionOp)))
           } else if (e.type === 'heard') say(`   heard ${describePattern(e.heard)} → ${e.verdict}`)
           else if (e.type === 'retry') say(`   retrying (attempt ${e.attempt})`)
           else if (e.type === 'log') say(`   ${e.message}`)
           else if (e.type === 'operation-end') {
             say(`   ${e.outcome}`)
-            if (e.outcome === 'ok' || e.outcome === 'ok-unconfirmed') record(e.operation as SessionOp)
+            record(mode, (s) => operationEnded(s, tracked(e.operation as SessionOp), e.outcome, now()))
           }
         },
       })
       const done = result.outcomes.filter((o) => o.outcome === 'ok' || o.outcome === 'ok-unconfirmed').length
       say(result.aborted ? `Stopped. ${done} of ${ops.length} steps completed.` : `Finished. ${done} of ${ops.length} steps completed.`)
+      record(mode, (s) => endSession(s, result.aborted ? 'stopped' : 'finished', now(), previous))
       if (fullSync && mode !== 'simulator' && !result.aborted && done === ops.length) setSync((s) => ({ ...s, baseline: 'factory' }))
     } catch (e) {
       say(`Error: ${e instanceof Error ? e.message : String(e)}`)
+      record(mode, (s) => endSession(s, 'failed', now(), previous))
     } finally {
+      if (liveSessionStartedAt === startedAt) liveSessionStartedAt = null
       await audio?.stop()
       setRunning(false)
       setProgress(null)
@@ -191,8 +223,55 @@ export function ProgramTab({ project, sync, issues, setSync, audio: profile, set
   const total = plan ? estimateMs(wrap(plan.operations, { password: '000000' }).flatMap((o) => o.steps), timing) : 0
   const g = guided ? guided.ops[guided.index] : undefined
 
+  /** Guided mode: the user reports each step. Showing a step counts as starting it. */
+  const guidedNext = (outcome: 'ok' | 'skipped') => {
+    if (!guided || !g) return
+    record('guided', (s) => operationEnded(s, tracked(g), outcome, now()))
+    say(outcome === 'ok' ? `✔ ${g.title}` : `⏭ skipped: ${g.title}`)
+    const skipped = guided.skipped + (outcome === 'skipped' ? 1 : 0)
+    const next = guided.ops[guided.index + 1]
+    if (next) {
+      record('guided', (s) => operationStarted(s, tracked(next)))
+      setGuided({ ...guided, index: guided.index + 1, skipped })
+      return
+    }
+    record('guided', (s) => endSession(s, 'finished', now(), guided.previous))
+    if (guided.fullSync && skipped === 0) setSync((s) => ({ ...s, baseline: 'factory' }))
+    setGuided(null)
+    say('Finished.')
+  }
+  const guidedStop = () => {
+    record('guided', (s) => endSession(s, 'stopped', now(), guided?.previous))
+    setGuided(null)
+    say('Stopped.')
+  }
+
+  const last = sync.lastSession
+  const showResume =
+    !running && !guided && isInterrupted(last) && !last.dismissed && !(last.status === 'running' && last.startedAt === liveSessionStartedAt)
+  const resume = () => {
+    if (!last || last.kind !== 'sync' || !plan || plan.operations.length === 0) return
+    setMode(last.mode)
+    if (!passwordOk) {
+      passwordRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      passwordRef.current?.focus({ preventScroll: true })
+      return
+    }
+    void run(wrap(plan.operations), true, last.mode)
+  }
+
   return (
     <>
+      {showResume && (
+        <ResumeBanner
+          session={last}
+          remaining={plan ? plan.operations.length : null}
+          uncertain={uncertainCount(sync)}
+          onResume={resume}
+          onDismiss={() => setSync(dismissSession)}
+        />
+      )}
+
       <h2>1. How the tones reach the unit</h2>
       <div className="modes">
         {MODES.map((m) => (
@@ -269,7 +348,7 @@ export function ProgramTab({ project, sync, issues, setSync, audio: profile, set
       <div className="row">
         <label>
           Master password{' '}
-          <input className="mono" type="password" inputMode="numeric" autoComplete="off" maxLength={6} style={{ width: '7em' }} value={password} onChange={(e) => setPassword(e.target.value.replace(/\D/g, ''))} />
+          <input ref={passwordRef} className="mono" type="password" inputMode="numeric" autoComplete="off" maxLength={6} style={{ width: '7em' }} value={password} onChange={(e) => setPassword(e.target.value.replace(/\D/g, ''))} />
         </label>
         <button className="primary" disabled={running || !!guided || !plan || plan.operations.length === 0 || !passwordOk} onClick={() => plan && void run(wrap(plan.operations), true)}>
           Send {plan?.operations.length ?? 0} changes
@@ -312,22 +391,11 @@ export function ProgramTab({ project, sync, issues, setSync, audio: profile, set
             If rejected, press ✱ and enter the step again.
           </p>
           <div className="row">
-            <button
-              className="primary"
-              onClick={() => {
-                record(g)
-                say(`✔ ${g.title}`)
-                if (guided.index + 1 >= guided.ops.length) {
-                  if (guided.fullSync && guided.skipped === 0) setSync((s) => ({ ...s, baseline: 'factory' }))
-                  setGuided(null)
-                  say('Finished.')
-                } else setGuided({ ...guided, index: guided.index + 1 })
-              }}
-            >
+            <button className="primary" onClick={() => guidedNext('ok')}>
               The unit accepted it
             </button>
-            <button onClick={() => { say(`⏭ skipped: ${g.title}`); guided.index + 1 >= guided.ops.length ? setGuided(null) : setGuided({ ...guided, index: guided.index + 1, skipped: guided.skipped + 1 }) }}>Skip</button>
-            <button onClick={() => { setGuided(null); say('Stopped.') }}>Stop</button>
+            <button onClick={() => guidedNext('skipped')}>Skip</button>
+            <button onClick={guidedStop}>Stop</button>
           </div>
         </div>
       )}
