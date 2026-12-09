@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { keysOnly } from '../keys'
 import { BUILT_COMMAND_IDS, KEYPAD_ONLY_IDS, build, type Dialect } from './builders'
-import { COMMANDS } from './commands'
+import { ASSIGNED_STEP_NUMBERS, CALIBRATION_PROBES, COMMANDS, command } from './commands'
 
 const std: Dialect = { method: 'standard', nameCase: 'title' }
 const alt: Dialect = { method: 'alternate', nameCase: 'title' }
@@ -87,4 +87,40 @@ test('validates field formats', () => {
   expect(() => build.relayTime(std, 3)).toThrow()
   expect(() => build.talkTime(std, 181)).toThrow()
   expect(() => build.copyToSubUnits(std, 'all', [1])).toThrow()
+})
+
+describe('calibration probes', () => {
+  test('a step number, #, then * - never a value field', () => {
+    expect(keysOnly(build.probeInterim(std))).toBe('63#*')
+    expect(keysOnly(build.probeInterim(alt))).toBe('76#*')
+    expect(keysOnly(build.probeUnknownStep())).toBe('68#*')
+    expect(build.probeInterim(alt).filter((s) => s.kind === 'expect')).toEqual([{ kind: 'expect', signal: 'interim' }])
+    expect(build.probeUnknownStep().filter((s) => s.kind === 'expect')).toEqual([{ kind: 'expect', signal: 'error' }])
+  })
+
+  test('the interim probe is a harmless option, by telephone in both methods, whose value is 0 or 1', () => {
+    const def = command(CALIBRATION_PROBES.interim)
+    expect(def.danger).toBe('none')
+    expect(def.phone).toEqual({ standard: 'yes', alternate: 'yes' })
+    expect(keysOnly(build.relayTone(std, true))).toBe('63#1#')
+    // So if a `*` were lost, the next probe's digits would be rejected as its value.
+    expect(['0', '1']).not.toContain(def.standard)
+    expect(['0', '1']).not.toContain(def.alternate)
+  })
+
+  test('the unknown step is in neither code set and does not start any step number', () => {
+    expect(ASSIGNED_STEP_NUMBERS.has(CALIBRATION_PROBES.unknownStep)).toBe(false)
+    expect([...ASSIGNED_STEP_NUMBERS].some((n) => n.startsWith(CALIBRATION_PROBES.unknownStep))).toBe(false)
+  })
+
+  test('a dropped digit (too-short tone) only lands on unassigned steps or ones ruled out by telephone', () => {
+    for (const method of ['standard', 'alternate'] as const) {
+      for (const probe of [command(CALIBRATION_PROBES.interim)[method], CALIBRATION_PROBES.unknownStep]) {
+        for (const left of [probe.slice(1), probe.slice(0, -1)]) {
+          const hit = COMMANDS.find((c) => c[method] === left || c[method] === left.padStart(2, '0'))
+          expect(hit === undefined || hit.phone[method] === 'no', `${method}: ${probe} without a digit is ${left} (${hit?.id})`).toBe(true)
+        }
+      }
+    }
+  })
 })

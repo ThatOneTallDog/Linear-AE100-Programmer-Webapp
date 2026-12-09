@@ -41,6 +41,8 @@ export function acceptedPatterns(method: ProgrammingMethod, signal: Signal): Bee
       const p = PROMPTS[method].exit
       return p ? [p] : 'silent'
     }
+    case 'error':
+      return [PROMPTS[method].error!]
   }
 }
 

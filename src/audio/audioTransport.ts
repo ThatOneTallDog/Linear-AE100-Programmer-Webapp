@@ -8,6 +8,7 @@ import type { BeepPattern } from '../core/protocol/beeps'
 import type { Transport } from '../core/session/runner'
 import { BeepClassifier, type ClassifierConfig, DEFAULT_CLASSIFIER, DEFAULT_TONE_DETECTOR, type ToneDetectorConfig, frameHasTone } from './beepClassifier'
 import { scheduleTone } from './dtmf'
+import { FRAME_MS as RECORD_FRAME_MS, type Recording, captureFrame, newRecording } from './recording'
 
 export interface AudioOptions {
   outputDeviceId?: string
@@ -31,6 +32,9 @@ export class AudioTransport implements Transport {
   private analyser: AnalyserNode | null = null
   private spectrum: Float32Array<ArrayBuffer> | null = null
   private lastSendEnd = 0
+  /** Keys currently being sounded (sendKey in progress). */
+  private sendingKeys = 0
+  private recorder: { recording: Recording; start: number; timer: ReturnType<typeof setInterval> } | null = null
   private readonly options: AudioOptions
 
   constructor(options: AudioOptions = {}) {
@@ -64,6 +68,7 @@ export class AudioTransport implements Transport {
   }
 
   async stop(): Promise<void> {
+    if (this.recorder) this.stopRecording()
     this.stream?.getTracks().forEach((t) => t.stop())
     await this.ctx?.close()
     this.ctx = null
@@ -78,9 +83,55 @@ export class AudioTransport implements Transport {
 
   async sendKey(key: Key, durationMs: number): Promise<void> {
     if (!this.ctx) throw new Error('Audio is not started')
-    scheduleTone(this.ctx, this.ctx.destination, key, durationMs, this.options.level ?? 0.3)
-    await sleep(durationMs + 30)
-    this.lastSendEnd = performance.now()
+    this.sendingKeys++
+    try {
+      scheduleTone(this.ctx, this.ctx.destination, key, durationMs, this.options.level ?? 0.3)
+      await sleep(durationMs + 30)
+    } finally {
+      this.sendingKeys--
+      this.lastSendEnd = performance.now()
+    }
+  }
+
+  /**
+   * Start capturing raw frames (calibration): every ~10 ms, the spectrum's features over the
+   * telephone band plus the bins needed to replay it, tagged `sending` while our own DTMF plays and
+   * for the echo guard after it. Replaces any capture in progress. The tab must stay in the
+   * foreground: browsers slow timers in background tabs.
+   */
+  startRecording(): Recording {
+    if (!this.analyser || !this.spectrum || !this.ctx) throw new Error('The microphone is not open; enable listening')
+    if (this.recorder) this.stopRecording()
+    const recording = newRecording(this.ctx.sampleRate, this.analyser.frequencyBinCount)
+    const start = performance.now()
+    const tick = () => {
+      if (!this.analyser || !this.spectrum || !this.ctx) return
+      const now = performance.now()
+      this.analyser.getFloatFrequencyData(this.spectrum)
+      captureFrame(recording, this.spectrum, now - start, this.sendingAt(now))
+    }
+    this.recorder = { recording, start, timer: setInterval(tick, RECORD_FRAME_MS) }
+    return recording
+  }
+
+  /** Stop capturing and return everything captured. */
+  stopRecording(): Recording {
+    const r = this.recorder
+    if (!r) throw new Error('Not recording')
+    clearInterval(r.timer)
+    this.recorder = null
+    return r.recording
+  }
+
+  /** ms on the recording clock (the `t` of recorded frames). */
+  now(): number {
+    return performance.now() - (this.recorder?.start ?? 0)
+  }
+
+  /** Is our own tone (or its echo) on the line at `now`? Includes the output device's latency. */
+  private sendingAt(now: number): boolean {
+    const latencyMs = ((this.ctx?.outputLatency ?? 0) + (this.ctx?.baseLatency ?? 0)) * 1000
+    return this.sendingKeys > 0 || now < this.lastSendEnd + ECHO_GUARD_MS + latencyMs
   }
 
   sleep(ms: number): Promise<void> {

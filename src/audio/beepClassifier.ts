@@ -3,7 +3,8 @@
  * (e.g. short + short + short). Pure logic so it can be tested without audio.
  *
  * The manual does not give beep frequencies or durations, so the thresholds
- * here are starting points to calibrate against a real unit (docs/ROADMAP.md).
+ * here are starting points. The Calibrate tab measures them on a live call and
+ * saves per-site values in the audio profile (see calibration.ts).
  */
 import type { Beep, BeepPattern } from '../core/protocol/beeps'
 
@@ -63,20 +64,56 @@ export interface ToneDetectorConfig {
 
 export const DEFAULT_TONE_DETECTOR: ToneDetectorConfig = { bandHz: [300, 3400], minPeakDb: -55, minProminenceDb: 18 }
 
-/** Decide whether a spectrum frame (dB per FFT bin, as from AnalyserNode) contains a steady tone. */
-export function frameHasTone(spectrumDb: ArrayLike<number>, sampleRate: number, cfg: ToneDetectorConfig = DEFAULT_TONE_DETECTOR): boolean {
+/** The telephone voice band. Calibration measures over all of it before narrowing `bandHz`. */
+export const TELEPHONE_BAND_HZ: readonly [number, number] = [300, 3400]
+
+/** What one spectrum frame looks like inside a band. */
+export interface SpectrumFeatures {
+  /** Strongest bin, dBFS (bins are floored at -120). */
+  peakDb: number
+  /** Average of the bins in the band, dB. `peakDb - meanDb` is the prominence. */
+  meanDb: number
+  /** Centre frequency of the strongest bin. */
+  peakHz: number
+}
+
+/** First and last FFT bin inspected for a band (inclusive). */
+export function bandBins(binCount: number, sampleRate: number, bandHz: readonly [number, number]): [from: number, to: number] {
+  const binHz = sampleRate / 2 / binCount
+  return [Math.max(1, Math.floor(bandHz[0] / binHz)), Math.min(binCount - 1, Math.ceil(bandHz[1] / binHz))]
+}
+
+/**
+ * Peak, mean and peak frequency of a spectrum frame (dB per FFT bin, as from
+ * AnalyserNode) within a band. Null if the band holds no bins.
+ */
+export function spectrumFeatures(spectrumDb: ArrayLike<number>, sampleRate: number, bandHz: readonly [number, number] = TELEPHONE_BAND_HZ): SpectrumFeatures | null {
   const binHz = sampleRate / 2 / spectrumDb.length
-  const from = Math.max(1, Math.floor(cfg.bandHz[0] / binHz))
-  const to = Math.min(spectrumDb.length - 1, Math.ceil(cfg.bandHz[1] / binHz))
+  const [from, to] = bandBins(spectrumDb.length, sampleRate, bandHz)
   let peak = -Infinity
+  let peakBin = from
   let sum = 0
   let n = 0
   for (let i = from; i <= to; i++) {
     const v = Math.max(spectrumDb[i]!, -120)
-    if (v > peak) peak = v
+    if (v > peak) {
+      peak = v
+      peakBin = i
+    }
     sum += v
     n++
   }
-  if (n === 0) return false
-  return peak >= cfg.minPeakDb && peak - sum / n >= cfg.minProminenceDb
+  if (n === 0) return null
+  return { peakDb: peak, meanDb: sum / n, peakHz: peakBin * binHz }
+}
+
+/** The tone test on precomputed features (same rule as `frameHasTone`). */
+export function featuresHaveTone(f: SpectrumFeatures, cfg: ToneDetectorConfig): boolean {
+  return f.peakDb >= cfg.minPeakDb && f.peakDb - f.meanDb >= cfg.minProminenceDb
+}
+
+/** Decide whether a spectrum frame (dB per FFT bin, as from AnalyserNode) contains a steady tone. */
+export function frameHasTone(spectrumDb: ArrayLike<number>, sampleRate: number, cfg: ToneDetectorConfig = DEFAULT_TONE_DETECTOR): boolean {
+  const f = spectrumFeatures(spectrumDb, sampleRate, cfg.bandHz)
+  return f !== null && featuresHaveTone(f, cfg)
 }

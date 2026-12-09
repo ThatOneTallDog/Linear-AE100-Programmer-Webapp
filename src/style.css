@@ -60,3 +60,6 @@ fieldset label { display: block; margin: 0.3rem 0; }
 progress { vertical-align: middle; margin-right: 0.5rem; }
 .sites { margin: 0.5rem 0 0; }
 .file.disabled { opacity: 0.5; cursor: not-allowed; }
+.meter meter { width: 14rem; height: 1rem; }
+.stages li { margin: 0.3rem 0; }
+td.changed { color: var(--accent); font-weight: 600; }

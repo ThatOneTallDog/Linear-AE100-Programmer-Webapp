@@ -201,6 +201,9 @@ export class Ae100Simulator {
       this.phase = 'command'
       return [S, S]
     }
+    // `*` clears a partly entered step (p.15), including one where only the step number has been
+    // entered (the calibration probes rely on this). With nothing entered it does nothing here;
+    // what a real unit sounds then is not documented (unverified).
     if (key === '*') { this.resetCommand(); return null }
 
     // Choosing a command.
@@ -208,6 +211,9 @@ export class Ae100Simulator {
       if (key !== '#') { this.buffer += key; return null }
       const spec = SPECS[this.method][this.buffer]
       this.buffer = ''
+      // A step number this method does not take by telephone, or one the manual never assigns
+      // (the calibration's unknown-step probe), gets the method's error beeps. UNVERIFIED for
+      // unknown numbers: the manual only says an incorrect entry sounds one long / two long.
       if (!spec) return this.fail()
       this.spec = spec
       return spec.fields.length === 0 ? this.finish() : PROMPTS[this.method].interim
