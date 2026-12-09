@@ -158,8 +158,31 @@ export class Ae100Simulator {
     return this.buffer.replace(/(^|[ ])([a-z])/g, (_, sp: string, ch: string) => sp + ch.toUpperCase())
   }
 
+  /** Virtual time of the latest key press, for the inactivity limit. */
+  private lastPressAt = 0
+  /** Virtual time at which programming mode last ended for lack of input, or null. */
+  idleExitAt: number | null = null
+
+  /**
+   * Programming mode ends after `LIMITS.inactivityTimeoutMs` without input: 2 minutes Standard,
+   * 5 minutes Alternate (p.14, p.23). Here any key counts as input, ✱ included.
+   * UNVERIFIED: that ✱ restarts the timer; whether it runs from the start or the end of a tone; and
+   * what the unit does then. Modelled as: no beeps, stays on the line, and treats the next keys as a
+   * new log-on (unit number first), so programming keys sent after the limit program nothing.
+   */
+  private leaveIfIdle(at: number) {
+    const since = at - this.lastPressAt
+    this.lastPressAt = at
+    const limit = LIMITS.inactivityTimeoutMs[this.method]
+    if (this.phase !== 'command' || since < limit) return
+    this.idleExitAt = at - since + limit
+    this.phase = 'unit'
+    this.resetCommand()
+  }
+
   /** Press a key at virtual time `at` (ms). Returns the beeps the unit sounds in response, if any. */
   press(key: Key, holdMs: number, at: number): BeepPattern | null {
+    this.leaveIfIdle(at)
     if (this.phase === 'disconnected') return null
     if (this.phase === 'unit') {
       if (key !== '#') { this.buffer += key; return null }
@@ -261,6 +284,11 @@ export class SimulatorTransport implements Transport {
     this.sim = sim
     this.realtime = realtime
     this.pending = sim.answer()
+  }
+
+  /** Virtual time in ms; the unit's inactivity limit is measured on this clock. */
+  now(): number {
+    return this.clock
   }
 
   async sendKey(key: Key, durationMs: number): Promise<void> {
