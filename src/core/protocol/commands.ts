@@ -103,3 +103,33 @@ export const LIMITS = {
   /** Programming mode auto-exits after this much inactivity (p.14, p.23). */
   inactivityTimeoutMs: { standard: 120_000, alternate: 300_000 },
 } as const
+
+/** Every Programming Position Number and Function Code the manual assigns, in either method. */
+export const ASSIGNED_STEP_NUMBERS: ReadonlySet<string> = new Set(COMMANDS.flatMap((c) => [c.standard, c.alternate]))
+
+/**
+ * Calibration probes (Calibrate tab): key sequences that make the unit beep without changing
+ * anything. Each is a step number and `#`, then `*`, which "clears a partly entered step" (p.15).
+ * No value field is ever sent. The choices, and the reasons below, are pinned by builders.test.ts.
+ */
+export const CALIBRATION_PROBES = {
+  /**
+   * Interim probe: Speaker tone on access relay activation (63 Standard / 76 Alternate).
+   * - danger 'none' and documented by telephone in both methods;
+   * - its value is a single 0 or 1, so if the `*` were ever lost, the next probe's digits
+   *   ("63"/"76") would be rejected as a value instead of setting anything;
+   * - if a too-short tone drops either digit, what remains ("6", "3" / "7", "6") is unassigned or
+   *   not available by telephone, so no step that acts without a value can be reached.
+   * Expected answer: the interim beeps. Alternate: one short (p.23). Standard: two short, from the
+   * general table only - beeps after the step number are open question 1 in docs/PROTOCOL.md.
+   */
+  interim: 'relayTone',
+  /**
+   * Error probe: a step number in neither code set, not a prefix of one, and whose dropped-digit
+   * forms ("6", "8") are unassigned or not available by telephone.
+   * UNVERIFIED: the manual does not say how the unit answers an unknown step number. Its general
+   * table gives "incorrect entry" as one long (Standard) / two long (Alternate) beeps, which is what
+   * calibration hopes to capture; it copes with getting something else.
+   */
+  unknownStep: '68',
+} as const

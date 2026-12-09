@@ -58,3 +58,6 @@ fieldset label { display: block; margin: 0.3rem 0; }
 .log { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 0.8rem; max-height: 22rem; overflow: auto; font-size: 0.85rem; }
 .capacity { margin-top: 1rem; }
 progress { vertical-align: middle; margin-right: 0.5rem; }
+.meter meter { width: 14rem; height: 1rem; }
+.stages li { margin: 0.3rem 0; }
+td.changed { color: var(--accent); font-weight: 600; }

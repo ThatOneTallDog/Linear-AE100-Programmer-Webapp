@@ -7,7 +7,7 @@
  * Alternate method: the step-by-step tables on p.24-31 say where beeps occur.
  */
 import { type ProgrammingMethod, type Step, expect, keys } from '../keys'
-import { COMMANDS, LIMITS, command } from './commands'
+import { CALIBRATION_PROBES, COMMANDS, LIMITS, command } from './commands'
 import { type NameCase, encodeName, encodePhone } from './text'
 
 export interface Dialect {
@@ -74,6 +74,26 @@ export const build = {
   /** `*` clears a partly entered command so it can be started over (p.15). */
   clearEntry(): Step[] {
     return keys('*')
+  },
+
+  /**
+   * Calibration: a harmless step number + `#`, the interim beeps, then `*` to clear the partly
+   * entered step (p.15). No value is sent, so no setting can change. See CALIBRATION_PROBES.
+   * Standard: the interim beeps after a step number are an assumption (PROTOCOL.md question 1).
+   */
+  probeInterim(d: Dialect): Step[] {
+    assertPhone(CALIBRATION_PROBES.interim, d.method)
+    return [...keys(`${code(CALIBRATION_PROBES.interim, d.method)}#`), expect('interim'), ...keys('*')]
+  },
+
+  /**
+   * Calibration: a step number in neither code set + `#`, then `*`. UNVERIFIED: the manual does not
+   * document the answer to an unknown step; its general table says an incorrect entry sounds the
+   * error beeps (one long / two long), so that is what is listened for. The `*` clears the step in
+   * case the unit took the number after all.
+   */
+  probeUnknownStep(): Step[] {
+    return [...keys(`${CALIBRATION_PROBES.unknownStep}#`), expect('error'), ...keys('*')]
   },
 
   masterPassword(d: Dialect, newPassword: string): Step[] {
