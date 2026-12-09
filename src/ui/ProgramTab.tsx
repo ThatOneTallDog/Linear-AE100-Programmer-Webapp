@@ -24,6 +24,11 @@ interface Props {
   setAudio: (update: (a: AudioProfile) => AudioProfile) => void
   /** Told whether a session (audio, simulator or guided) is in progress. */
   onBusyChange?: (busy: boolean) => void
+  /**
+   * Another browser tab edits. A stored session that looks cut short may be running there, so the
+   * resume banner waits until this tab is the active one.
+   */
+  readOnly?: boolean
 }
 
 type Mode = 'verify' | 'blind' | 'guided' | 'simulator'
@@ -52,7 +57,7 @@ const formatDuration = (ms: number) => {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
 }
 
-export function ProgramTab({ project, sync, issues, setSync, audio: profile, setAudio, onBusyChange }: Props) {
+export function ProgramTab({ project, sync, issues, setSync, audio: profile, setAudio, onBusyChange, readOnly = false }: Props) {
   const d: Dialect = useMemo(() => ({ method: project.method, nameCase: project.nameCase }), [project.method, project.nameCase])
   const [mode, setMode] = useState<Mode>('verify')
   const [password, setPassword] = useState('')
@@ -251,7 +256,7 @@ export function ProgramTab({ project, sync, issues, setSync, audio: profile, set
 
   const last = sync.lastSession
   const showResume =
-    !running && !guided && isInterrupted(last) && !last.dismissed && !(last.status === 'running' && last.startedAt === liveSessionStartedAt)
+    !readOnly && !running && !guided && isInterrupted(last) && !last.dismissed && !(last.status === 'running' && last.startedAt === liveSessionStartedAt)
   const resume = () => {
     if (!last || last.kind !== 'sync' || !plan || plan.operations.length === 0) return
     setMode(last.mode)

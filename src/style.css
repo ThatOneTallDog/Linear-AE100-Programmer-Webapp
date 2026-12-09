@@ -36,7 +36,11 @@ th { font-size: 0.85rem; color: var(--muted); font-weight: 600; white-space: now
 .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0.8rem; margin: 0.6rem 0; }
 .form label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.9rem; }
 fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0.6rem 0; }
-fieldset label { display: block; margin: 0.3rem 0; }
+fieldset:where(:not(.plain)) label { display: block; margin: 0.3rem 0; }
+/* Groups controls only, to disable them all at once (a read-only tab). No box, so the layout is unchanged;
+   the rest applies where a fieldset ignores display: contents. */
+fieldset.plain { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }
+fieldset.plain:disabled :is(input, select, textarea), fieldset:disabled .file { opacity: 0.5; cursor: not-allowed; }
 .panel { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 1rem; margin: 1rem 0; }
 .panel.problem { border-color: var(--error); }
 .notice { border-left: 4px solid var(--accent); background: var(--panel); padding: 0.5rem 0.8rem; margin: 0.6rem 0; }

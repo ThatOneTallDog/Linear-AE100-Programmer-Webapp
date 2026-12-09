@@ -51,6 +51,9 @@ errors and system information.
 Keep several sites in one browser with the **Site** picker in the header (New site, Delete this site).
 Name a site on **Options**.
 
+Only one browser tab edits at a time: other tabs on the app are read-only and show its changes, and
+**Use here** moves editing to that tab (not while a session is running in the other one).
+
 Dialers process microphone audio for speech and can damage tones. Read **Help & reference** in the app
 before the first real call: turn off noise suppression, prefer a virtual audio cable, lengthen the tones
 if steps are rejected, and fall back to guided mode, which always works.

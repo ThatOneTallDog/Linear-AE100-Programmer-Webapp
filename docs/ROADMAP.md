@@ -34,9 +34,6 @@ Protocol (open questions in PROTOCOL.md)
 
 ## 2. Planned
 
-- Two browser tabs on the app overwrite each other's saved data (last write wins). With several sites
-  one tab can undo another tab's changes to a different site. Detect with the `storage` event and
-  reload or warn.
 - "Sweep" tool for unknown units: delete every possible directory code (100 or 1000 steps) to reach a
   known-empty directory without a site visit.
 - Printable keypad worksheet for the keypad-only steps.
@@ -56,6 +53,8 @@ Protocol (open questions in PROTOCOL.md)
 - Fixed: "It was accepted, continue" now sends the rest of the operation instead of recording a
   half-sent change as done.
 - Fixed: Poll sub-units (37) in the Alternate method is judged against its documented answer.
+- Single active tab: other tabs of the app are read-only and follow its changes; "Use here" moves
+  editing to another tab, but not while a programming or calibration session is running.
 
 ## 3. Not planned
 

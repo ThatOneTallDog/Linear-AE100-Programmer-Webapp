@@ -27,6 +27,7 @@ src/audio/           Web Audio: DTMF generator, tone detector, beep classifier, 
   simulatedCall.ts   frame-level fake call around Ae100Simulator, for rehearsal and tests
 src/ui/              React screens; state in localStorage
   sites.ts           pure multi-site storage logic (migration, add/remove, backups)
+  tabLock.ts         single active tab: Web Lock, BroadcastChannel, storage events (injected, tested in node)
 ```
 
 The dependency direction is one way: `ui -> audio -> core`. `core` never imports from the other two.
@@ -93,6 +94,15 @@ v1 key is left alone. Unreadable v2 data falls back to one empty site, and the r
 when they were created, so a session records to the site it started on. Program and Calibrate stay
 mounted while hidden, and the site cannot change while either is busy. A backup file is one site, with
 this browser's audio device choices stripped.
+
+**One tab edits at a time.** Every change rewrites the whole value, so two writing tabs would undo each
+other. Only the tab holding the Web Lock `ae100-programmer.editor` writes; it holds it for its lifetime.
+Other tabs are read-only (UI disabled, setters no-ops), replace their state from the `storage` event
+without writing back, and queue for the lock, so the browser hands it on when the holder closes or
+crashes. A tab re-reads storage whenever it becomes active. "Use here" steals the lock after asking
+the holder over the BroadcastChannel `ae100-programmer` whether a session is running; a busy answer
+refuses, no answer within 500 ms counts as hung. Without Web Locks each tab writes until it sees
+another tab's write, then turns read-only and offers a reload. Nothing is written on load.
 
 **No secrets at rest.** The master password lives in component state for the session. Roster data is
 in localStorage and in files the user explicitly downloads.
