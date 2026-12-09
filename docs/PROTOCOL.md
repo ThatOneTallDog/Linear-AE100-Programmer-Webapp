@@ -64,5 +64,20 @@ Each of these is an assumption in the code, marked where it is made.
 8. **Word boundaries in Standard capitalization.** The code assumes only a space starts a new word.
 9. **Duplicate entry codes.** p.17 says a resident's entry code is unique; p.24 says the same access
    code can exist under different directory codes. The app warns instead of blocking.
-10. **Beep frequency and durations.** Not in the manual. Needed to tune the detector.
+10. **Beep frequency and durations.** Not in the manual. Measured per site by the Calibrate tab; record
+    what it finds on a real unit here.
 11. **Changing directory code length with entries present.** Behaviour not documented.
+12. **Unknown step number.** Calibration sends `68#` (in neither code set) then `*` to capture a long
+    beep. The manual does not say what the unit sounds; the code assumes that method's error beeps and
+    tolerates anything else.
+13. **`*` with nothing entered.** Sent after each calibration probe and as the keep-alive between
+    steps. Assumed harmless and silent; its beeps, if any, are undocumented.
+14. **After exit.** Whether the unit hangs up after `99#` / `91#`. Calibration assumes it may, so each
+    calibration stage run on its own may need a new call.
+15. **Inactivity limit and `*`.** Does `*` restart the 2/5-minute timer? Does the timer count from the
+    start or the end of a tone? What happens at the limit: beeps, hang-up, or a new log-on on the same
+    call? The runner presses `*` 30 s before the limit while it waits for the user; the simulator
+    assumes "silent, stays on the line, waits for a new log-on".
+16. **Poll sub-units (37).** Alternate (p.28): three short beeps if every sub-unit responds, two long if
+    not. Standard by telephone is undocumented; the code expects three short beeps (its ordinary
+    "complete" answer).

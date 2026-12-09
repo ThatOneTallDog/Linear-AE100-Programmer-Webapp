@@ -14,12 +14,19 @@ src/core/            pure TypeScript, no DOM, fully unit tested
     types.ts         Project (desired state), UnitSnapshot (what we believe is in the unit)
     validate.ts      every field and capacity rule, one source of truth for UI and import
   sync/plan.ts       diff(Project, UnitSnapshot) -> ordered operations; applyChange advances the snapshot
+  sync/progress.ts   session record and "uncertain" marks, shared by the Program tab and the tests
   csv/               RFC 4180 reader/writer; roster template, import, export
   session/
     runner.ts        plays operations through a Transport, judges beeps, retries, asks on problems
     simulator.ts     a virtual AE-100 for tests and the in-app rehearsal mode
 src/audio/           Web Audio: DTMF generator, tone detector, beep classifier, AudioTransport
+  profile.ts         per-site AudioProfile: devices, tone timing, detector and classifier thresholds
+  recording.ts       ~10 ms feature frames for calibration (frames while we send are blanked)
+  calibration.ts     pure: derive thresholds from a quiet line and known stimuli, verify by replay
+  autoCalibrate.ts   the noise / learn-the-beeps / tone-timing stages over a CalibrationLink
+  simulatedCall.ts   frame-level fake call around Ae100Simulator, for rehearsal and tests
 src/ui/              React screens; state in localStorage
+  sites.ts           pure multi-site storage logic (migration, add/remove, backups)
 ```
 
 The dependency direction is one way: `ui -> audio -> core`. `core` never imports from the other two.
@@ -47,13 +54,45 @@ telephone. Alternate has no timing dependency in name entry and preserves capita
 `AudioTransport` is the real one; `SimulatorTransport` runs in virtual time, so the end-to-end tests
 (plan -> keys -> simulated unit -> snapshot) take milliseconds.
 
+**Keep-alive.** The runner keeps the time of the last key on the transport's clock (`Transport.now`,
+virtual in the simulator). While a problem dialog is open in programming mode, it presses ✱ before the
+inactivity limit. Once that ✱ has cleared a partly entered command, "continue" sends the operation
+again from its start; otherwise "continue" sends the operation's remaining keys.
+
+**Interrupted sessions leave uncertainty, not guesses.** Before an operation's first key is sent, its
+target (directory code, entry code or setting) is added to `snapshot.uncertain`; only the unit's
+acknowledgement (`applyChange`) removes it. Stop, Skip, a dropped call or a closed page therefore leave
+the stored record safe to plan from. The planner treats each uncertain item as the unknown baseline
+treats every item: delete it, tolerating "not found", then add it if the roster still has it;
+uncertain settings are re-sent. The latest real session (`sync.lastSession`, never a rehearsal) is
+written as it runs, so the Program tab can report a session that stopped, failed or was cut short and
+resume it in the same mode. Every run starts with log-on.
+
 **Audio is acoustic or virtual-cable, never a telephony API.** The user's own dialer carries the call.
 This keeps the app a static site with no accounts or secrets, at the cost of depending on how the
 dialer treats tones. Hence four send modes, ending in guided mode, which needs no audio at all.
 
 **Beep detection is frequency-agnostic.** The manual gives no beep frequency or duration. The detector
 looks for any narrow spectral peak in the telephone band and classifies bursts as short or long by
-duration. Thresholds are constants in `src/audio/beepClassifier.ts`, to be calibrated on a real unit.
+duration. The defaults in `src/audio/beepClassifier.ts` are starting points; the Calibrate tab measures each
+site and saves its own values in the site's `AudioProfile`.
+
+**Calibration uses known stimuli, never values.** Auto-calibration records a quiet line, then logs on
+(documented: two short beeps), sends a harmless step number and clears it with `*` (interim answer),
+and sends an unassigned step number and clears it (error answer). No value field is ever entered, so no
+setting can change. `calibration.ts` derives the frequency band, level thresholds and short/long/gap
+durations, then replays the recording through the live detector to confirm every expected pattern. A
+timing stage repeats the harmless probe at shorter tones to find the shortest reliable length. The
+probes are protocol (`CALIBRATION_PROBES`, `build.probeInterim`, `build.probeUnknownStep`) and are
+mirrored in the simulator like any other command.
+
+**Storage.** localStorage `ae100-programmer.v2` holds `{ schemaVersion: 2, activeSiteId, sites: [{ id,
+project, sync, audio }] }`. On first load a v1 state (`ae100-programmer.v1`) becomes the only site; the
+v1 key is left alone. Unreadable v2 data falls back to one empty site, and the raw text is kept in
+`ae100-programmer.v2.unreadable`. The setters from `useAppState` are bound to the site that was active
+when they were created, so a session records to the site it started on. Program and Calibrate stay
+mounted while hidden, and the site cannot change while either is busy. A backup file is one site, with
+this browser's audio device choices stripped.
 
 **No secrets at rest.** The master password lives in component state for the session. Roster data is
 in localStorage and in files the user explicitly downloads.

@@ -23,6 +23,12 @@ stay in your browser's local storage. The master password is used for the sessio
 - **Sync**: the AE-100 cannot be read back over the telephone, so the app records what it has programmed
   and sends only the differences. Edits become delete + add, because the unit cannot modify an entry by
   telephone.
+- **Calibrate**: on a test call, the app learns how the unit's beeps sound through your dialer and the
+  shortest reliable tone length, and saves them for the site. Rehearse it first with a simulated unit.
+- **Sites**: keep several sites in one browser, each with its own roster, record and audio settings.
+- **Interruptions are safe**: a countdown and an automatic ✱ keep the unit in programming mode while
+  you decide on a problem; an interrupted session can be resumed, and the change that was in flight is
+  cleared and re-sent rather than guessed.
 - **Four ways to send**: speaker + microphone (checks the beeps after every field), speaker only, guided
   (you press the keys the page shows), and a built-in simulator for rehearsal.
 - **Both programming methods** from the manual (Standard and Alternate), unit options, relay latch and
@@ -37,9 +43,13 @@ errors and system information.
 
 1. Open the site and add residents and codes on the **Roster** tab, or import a CSV on
    **Import / Export**.
-2. On the **Program** tab choose how the tones reach the unit and review the list of changes.
-3. Call the AE-100's line. It answers on the third ring and sounds status beeps.
-4. Enter the master password and press **Send**.
+2. Once per site, call the unit and run **Calibrate → Auto-calibrate**, then save.
+3. On the **Program** tab choose how the tones reach the unit and review the list of changes.
+4. Call the AE-100's line. It answers on the third ring and sounds status beeps.
+5. Enter the master password and press **Send**.
+
+Keep several sites in one browser with the **Site** picker in the header (New site, Delete this site).
+Name a site on **Options**.
 
 Dialers process microphone audio for speech and can damage tones. Read **Help & reference** in the app
 before the first real call: turn off noise suppression, prefer a virtual audio cable, lengthen the tones
@@ -49,6 +59,8 @@ if steps are rejected, and fall back to guided mode, which always works.
 
 - Rosters and backups contain names, telephone numbers and door codes. `.gitignore` excludes `*.csv` and
   backup files; do not commit them.
+- Each backup file holds one site. It never contains the master password or this browser's audio device
+  choices. Restore it over the current site or add it as a new one.
 - This tool changes who can open a door. Review the list of changes before sending, and test an entry
   code at the door afterwards.
 - Turning automatic answer off, or losing a changed master password, cuts off remote programming until
