@@ -1,18 +1,31 @@
 import { useMemo, useState } from 'react'
 import { type ImportMode, type ImportResult, applyImport, exportRoster, importRoster, rosterTemplate } from '../core/csv/roster'
 import { hasErrors, validateProject } from '../core/model/validate'
-import { type AppState, download, fileStamp, parseState } from './store'
+import { decodeBackup, encodeBackup, restoreInto, siteName } from './sites'
+import { type AppState, download, fileStamp } from './store'
 
 interface Props {
+  /** The active site. */
+  siteId: string
   state: AppState
   setState: (s: AppState) => void
+  /** Adds the backup as another site, makes it active and returns its id. */
+  importSiteAsNew: (s: AppState) => string
+  /** A programming or calibration session is running: restoring a backup is not allowed. */
+  busy?: boolean
 }
 
-export function ImportExportTab({ state, setState }: Props) {
+export function ImportExportTab({ siteId, state, setState, importSiteAsNew, busy = false }: Props) {
   const { project } = state
-  const [pending, setPending] = useState<{ file: string; result: ImportResult } | null>(null)
+  // Pending work and messages belong to the site they were started on; switching site hides them.
+  const [pendingCsv, setPending] = useState<{ siteId: string; file: string; result: ImportResult } | null>(null)
+  const [pendingBackupFile, setPendingBackup] = useState<{ siteId: string; file: string; restored: AppState } | null>(null)
   const [mode, setMode] = useState<ImportMode>('replace')
-  const [notice, setNotice] = useState('')
+  const [siteNotice, setSiteNotice] = useState<{ siteId: string; text: string } | null>(null)
+  const pending = pendingCsv?.siteId === siteId ? pendingCsv : null
+  const pendingBackup = pendingBackupFile?.siteId === siteId ? pendingBackupFile : null
+  const notice = siteNotice?.siteId === siteId ? siteNotice.text : ''
+  const setNotice = (text: string, forSite = siteId) => setSiteNotice({ siteId: forSite, text })
 
   const preview = useMemo(() => {
     if (!pending) return null
@@ -25,20 +38,31 @@ export function ImportExportTab({ state, setState }: Props) {
   const onCsv = async (file: File | undefined) => {
     if (!file) return
     setNotice('')
-    setPending({ file: file.name, result: importRoster(await file.text(), project.settings.directoryCodeLength) })
+    setPending({ siteId, file: file.name, result: importRoster(await file.text(), project.settings.directoryCodeLength) })
   }
 
   const onBackup = async (file: File | undefined) => {
     if (!file) return
+    setNotice('')
+    setPendingBackup(null)
     try {
-      const restored = parseState(await file.text())
-      if (confirm(`Replace everything in this browser with the backup "${file.name}"?`)) {
-        setState(restored)
-        setNotice('Backup restored.')
-      }
+      setPendingBackup({ siteId, file: file.name, restored: decodeBackup(await file.text()) })
     } catch (e) {
       setNotice(e instanceof Error ? e.message : String(e))
     }
+  }
+
+  const replaceSite = (restored: AppState, file: string) => {
+    if (!confirm(`Replace the roster, options and programming record of "${siteName(state)}" with the backup "${file}"?`)) return
+    setState(restoreInto(state, restored))
+    setPendingBackup(null)
+    setNotice('Backup restored into this site.')
+  }
+
+  const addAsNewSite = (restored: AppState) => {
+    setPendingBackup(null)
+    const id = importSiteAsNew(restored)
+    setNotice(`Backup added as a new site, "${siteName(restored)}". It is now the active site.`, id)
   }
 
   const fileErrors = pending?.result.messages.filter((m) => m.severity === 'error') ?? []
@@ -120,18 +144,36 @@ export function ImportExportTab({ state, setState }: Props) {
         </section>
       )}
 
-      <h2>Full backup</h2>
+      <h2>Site backup</h2>
       <p className="hint">
-        A backup file holds the roster, options and the record of what has been programmed into the unit. Keep it somewhere safe: it contains names, telephone
-        numbers and door codes. The master password is never saved.
+        A backup file holds one site: its roster, options, audio setup and the record of what has been programmed into the unit. Keep it somewhere safe: it
+        contains names, telephone numbers and door codes. The master password is never saved, and neither are the audio devices chosen in this browser.
       </p>
       <div className="row">
-        <button onClick={() => download(`${slug}-backup-${fileStamp()}.json`, JSON.stringify(state, null, 2), 'application/json')}>Download backup</button>
-        <label className="file">
+        <button onClick={() => download(`${slug}-backup-${fileStamp()}.json`, encodeBackup(state), 'application/json')}>Download backup of this site</button>
+        <label className={`file${busy ? ' disabled' : ''}`}>
           Restore backup…
-          <input type="file" accept=".json,application/json" onChange={(e) => { void onBackup(e.target.files?.[0]); e.target.value = '' }} />
+          <input type="file" accept=".json,application/json" disabled={busy} onChange={(e) => { void onBackup(e.target.files?.[0]); e.target.value = '' }} />
         </label>
       </div>
+      {busy && <p className="hint">A session is running. Finish or stop it before restoring a backup.</p>}
+      {pendingBackup && (
+        <section className="panel" aria-label="Restore backup">
+          <h3>Restore {pendingBackup.file}</h3>
+          <p>
+            Site &ldquo;{siteName(pendingBackup.restored)}&rdquo;: {pendingBackup.restored.project.residents.length} residents and{' '}
+            {pendingBackup.restored.project.codes.length} stand-alone codes
+            {pendingBackup.restored.sync.lastSyncedAt ? `, last programmed ${new Date(pendingBackup.restored.sync.lastSyncedAt).toLocaleString()}` : ''}.
+          </p>
+          <div className="row">
+            <button disabled={busy} onClick={() => replaceSite(pendingBackup.restored, pendingBackup.file)}>
+              Replace this site (&ldquo;{siteName(state)}&rdquo;)
+            </button>
+            <button disabled={busy} onClick={() => addAsNewSite(pendingBackup.restored)}>Add as a new site</button>
+            <button onClick={() => setPendingBackup(null)}>Cancel</button>
+          </div>
+        </section>
+      )}
       {notice && <p role="status" className="notice">{notice}</p>}
     </>
   )

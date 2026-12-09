@@ -19,6 +19,8 @@ interface Props {
   setSync: (update: (s: SyncState) => SyncState) => void
   audio: AudioProfile
   setAudio: (update: (a: AudioProfile) => AudioProfile) => void
+  /** Told whether a session (audio, simulator or guided) is in progress. */
+  onBusyChange?: (busy: boolean) => void
 }
 
 type Mode = 'verify' | 'blind' | 'guided' | 'simulator'
@@ -36,7 +38,7 @@ const formatDuration = (ms: number) => {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
 }
 
-export function ProgramTab({ project, sync, issues, setSync, audio: profile, setAudio }: Props) {
+export function ProgramTab({ project, sync, issues, setSync, audio: profile, setAudio, onBusyChange }: Props) {
   const d: Dialect = useMemo(() => ({ method: project.method, nameCase: project.nameCase }), [project.method, project.nameCase])
   const [mode, setMode] = useState<Mode>('verify')
   const [password, setPassword] = useState('')
@@ -54,6 +56,9 @@ export function ProgramTab({ project, sync, issues, setSync, audio: profile, set
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight })
   }, [log])
+  useEffect(() => {
+    onBusyChange?.(running || !!guided)
+  }, [running, guided, onBusyChange])
 
   const timing = useMemo(() => ({ ...DEFAULT_TIMING, toneMs: profile.toneMs, gapMs: profile.gapMs }), [profile.toneMs, profile.gapMs])
   const blocked = hasErrors(issues)

@@ -6,18 +6,32 @@ import { ProgramTab } from './ProgramTab'
 import { ReferenceTab } from './ReferenceTab'
 import { RosterTab } from './RosterTab'
 import { SettingsTab } from './SettingsTab'
+import { siteLabels, siteName } from './sites'
 import { useAppState } from './store'
 
 const TABS = ['Roster', 'Options', 'Import / Export', 'Calibrate', 'Program', 'Help & reference'] as const
 type Tab = (typeof TABS)[number]
 
 export function App() {
-  const { state, setState, setProject, setSync, setAudio } = useAppState()
+  const { state, setState, setProject, setSync, setAudio, sites, activeSiteId, switchSite, addSite, deleteSite, importSiteAsNew } = useAppState()
   const [tab, setTab] = useState<Tab>('Roster')
+  // Program and Calibrate stay mounted (hidden) so a call in progress survives a tab change; while one
+  // is running the site cannot change, because a site change remounts them.
+  const [programBusy, setProgramBusy] = useState(false)
+  const [calibrationBusy, setCalibrationBusy] = useState(false)
+  const busy = programBusy || calibrationBusy
+  const labels = useMemo(() => siteLabels(sites), [sites])
   const issues = useMemo(() => validateProject(state.project), [state.project])
   const errors = issues.filter((i) => i.severity === 'error').length
   const warnings = issues.length - errors
   const projectIssues = issues.filter((i) => !i.rowId && !i.field)
+
+  const onDeleteSite = () => {
+    const last = sites.length === 1 ? ' It is the only site, so an empty one takes its place.' : ''
+    if (confirm(`Delete the site "${siteName(state)}" from this browser? Its roster, options and record of what has been programmed are removed. Download a backup first if you may need them.${last}`)) {
+      deleteSite(activeSiteId)
+    }
+  }
 
   return (
     <>
@@ -28,6 +42,19 @@ export function App() {
           {errors > 0 && <span className="badge no"> {errors} {errors === 1 ? 'error' : 'errors'}</span>}
           {warnings > 0 && <span className="badge unverified"> {warnings} {warnings === 1 ? 'warning' : 'warnings'}</span>}
         </p>
+        <div className="row sites">
+          <label>
+            Site{' '}
+            <select value={activeSiteId} onChange={(e) => switchSite(e.target.value)} disabled={busy}>
+              {sites.map((s, i) => (
+                <option key={s.id} value={s.id}>{labels[i]}</option>
+              ))}
+            </select>
+          </label>
+          <button onClick={() => addSite()} disabled={busy}>New site</button>
+          <button onClick={onDeleteSite} disabled={busy}>Delete this site</button>
+          {busy && <span className="hint">A session is running on this site. Finish or stop it to change site.</span>}
+        </div>
         <nav role="tablist">
           {TABS.map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'selected' : ''} onClick={() => setTab(t)}>
@@ -42,9 +69,24 @@ export function App() {
         ))}
         {tab === 'Roster' && <RosterTab project={state.project} issues={issues} setProject={setProject} />}
         {tab === 'Options' && <SettingsTab project={state.project} issues={issues} setProject={setProject} />}
-        {tab === 'Import / Export' && <ImportExportTab state={state} setState={setState} />}
-        {tab === 'Calibrate' && <CalibrationTab project={state.project} audio={state.audio} setAudio={setAudio} />}
-        {tab === 'Program' && <ProgramTab project={state.project} sync={state.sync} issues={issues} setSync={setSync} audio={state.audio} setAudio={setAudio} />}
+        {tab === 'Import / Export' && (
+          <ImportExportTab siteId={activeSiteId} state={state} setState={setState} importSiteAsNew={importSiteAsNew} busy={busy} />
+        )}
+        <div hidden={tab !== 'Calibrate'}>
+          <CalibrationTab key={activeSiteId} project={state.project} audio={state.audio} setAudio={setAudio} onBusyChange={setCalibrationBusy} />
+        </div>
+        <div hidden={tab !== 'Program'}>
+          <ProgramTab
+            key={activeSiteId}
+            project={state.project}
+            sync={state.sync}
+            issues={issues}
+            setSync={setSync}
+            audio={state.audio}
+            setAudio={setAudio}
+            onBusyChange={setProgramBusy}
+          />
+        </div>
         {tab === 'Help & reference' && <ReferenceTab />}
       </main>
     </>

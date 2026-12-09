@@ -1,54 +1,85 @@
-import { useCallback, useEffect, useState } from 'react'
-import { type AudioProfile, DEFAULT_AUDIO_PROFILE, normalizeAudioProfile } from '../audio/profile'
-import { type Project, type SyncState, newProject, newSyncState } from '../core/model/types'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  type AppState,
+  type SitesStore,
+  activeSite,
+  addSite as addSiteTo,
+  encodeStore,
+  listSites,
+  loadSites,
+  newSiteId,
+  removeSite,
+  selectSite,
+  siteSetters,
+} from './sites'
+
+export { type AppState, freshState, parseState } from './sites'
 
 /**
  * Everything lives in this browser's localStorage. Nothing is uploaded.
  * The master password is deliberately NOT part of this state.
+ *
+ * v2 holds several sites; v1 (one site) is read once to migrate and then left untouched.
  */
-export interface AppState {
-  project: Project
-  sync: SyncState
-  /** How tones are sent and beeps recognised for this site. */
-  audio: AudioProfile
-}
+const STORAGE_KEY = 'ae100-programmer.v2'
+const LEGACY_STORAGE_KEY = 'ae100-programmer.v1'
+/** A copy of v2 data that could not be read, kept before it is overwritten. */
+const UNREADABLE_KEY = 'ae100-programmer.v2.unreadable'
 
-const STORAGE_KEY = 'ae100-programmer.v1'
-
-export const freshState = (): AppState => ({ project: newProject(), sync: newSyncState(), audio: normalizeAudioProfile(DEFAULT_AUDIO_PROFILE) })
-
-export function parseState(json: string): AppState {
-  const data = JSON.parse(json) as Partial<AppState>
-  if (data.project?.schemaVersion !== 1 || !Array.isArray(data.project.residents) || !Array.isArray(data.project.codes) || !data.sync?.snapshot) {
-    throw new Error('This file is not an AE-100 Programmer backup')
-  }
-  const fresh = freshState()
-  return {
-    project: { ...fresh.project, ...data.project, settings: { ...fresh.project.settings, ...data.project.settings } },
-    sync: { ...fresh.sync, ...data.sync },
-    audio: normalizeAudioProfile(data.audio),
-  }
-}
-
-function load(): AppState {
+function read(key: string): string | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) return parseState(raw)
+    return localStorage.getItem(key)
   } catch {
-    // Corrupt or foreign data: start clean rather than crash.
+    return null
   }
-  return freshState()
 }
 
+function load(): SitesStore {
+  const { store, discarded } = loadSites(read(STORAGE_KEY), read(LEGACY_STORAGE_KEY))
+  if (discarded !== null) {
+    try {
+      localStorage.setItem(UNREADABLE_KEY, discarded)
+    } catch {
+      // Storage full or unavailable: nothing more can be done.
+    }
+  }
+  return store
+}
+
+/**
+ * The active site's state and setters, plus the list of sites. The setters are bound to the site that
+ * was active when they were created, never to whichever site is active when they are called.
+ */
 export function useAppState() {
-  const [state, setState] = useState<AppState>(load)
+  const [store, setStore] = useState<SitesStore>(load)
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
-  }, [state])
-  const setProject = useCallback((update: (p: Project) => Project) => setState((s) => ({ ...s, project: update(s.project) })), [])
-  const setSync = useCallback((update: (s: SyncState) => SyncState) => setState((s) => ({ ...s, sync: update(s.sync) })), [])
-  const setAudio = useCallback((update: (a: AudioProfile) => AudioProfile) => setState((s) => ({ ...s, audio: update(s.audio) })), [])
-  return { state, setState, setProject, setSync, setAudio }
+    try {
+      localStorage.setItem(STORAGE_KEY, encodeStore(store))
+    } catch (e) {
+      console.error('Could not save to localStorage', e)
+    }
+  }, [store])
+
+  const site = activeSite(store)
+  const state: AppState = site
+  const activeSiteId = site.id
+  const { setState, setProject, setSync, setAudio } = useMemo(() => siteSetters(activeSiteId, setStore), [activeSiteId])
+  const sites = useMemo(() => listSites(store), [store])
+
+  const switchSite = useCallback((id: string) => setStore((s) => selectSite(s, id)), [])
+  const addSite = useCallback(() => setStore((s) => addSiteTo(s)), [])
+  const deleteSite = useCallback((id: string) => setStore((s) => removeSite(s, id)), [])
+  /** Adds the site, makes it active and returns its id. */
+  const importSiteAsNew = useCallback(
+    (imported: AppState): string => {
+      const id = newSiteId(store.sites.map((s) => s.id))
+      setStore((s) => addSiteTo(s, imported, id))
+      return id
+    },
+    [store.sites],
+  )
+
+  return { state, setState, setProject, setSync, setAudio, sites, activeSiteId, switchSite, addSite, deleteSite, importSiteAsNew }
 }
 
 export function download(filename: string, content: string, type: string): void {

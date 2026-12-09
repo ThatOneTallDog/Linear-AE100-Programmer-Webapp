@@ -6,6 +6,8 @@ interface Props {
   project: Project
   audio: AudioProfile
   setAudio: (update: (a: AudioProfile) => AudioProfile) => void
+  /** Told whether a calibration run is in progress. */
+  onBusyChange?: (busy: boolean) => void
 }
 
 /** Placeholder: auto-calibration of beep detection and tone timing is built here. */
