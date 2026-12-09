@@ -77,4 +77,8 @@ GitHub Actions).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+[PolyForm Perimeter License 1.0.1](LICENSE). Not an open-source license.
+
+In short: anyone, including businesses, may use, change and share this software for any purpose except
+providing others with a product that competes with it, for example selling it, rebranding it or hosting
+it as a service, even free of charge. The [LICENSE](LICENSE) text is what governs.
