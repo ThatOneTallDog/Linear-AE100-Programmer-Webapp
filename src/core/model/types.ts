@@ -70,6 +70,21 @@ export interface UnitSnapshot {
   /** Keyed by directory code. `name` is stored as displayed by the unit. */
   residents: Record<string, { name: string; phone: string; entryCode: string }>
   codes: string[]
+  /**
+   * Targets an operation started on but the unit never acknowledged (stopped,
+   * skipped, call dropped, page closed mid-operation), so the unit may or may not
+   * have them. Absent when nothing is uncertain, and in records made before it existed.
+   */
+  uncertain?: UncertainTargets
+}
+
+/** The planner clears and re-sends each of these, as the unknown baseline does for every item. */
+export interface UncertainTargets {
+  /** Directory codes. */
+  residents: string[]
+  /** Stand-alone entry codes. */
+  codes: string[]
+  settings: (keyof UnitSettings)[]
 }
 
 /**
@@ -79,10 +94,38 @@ export interface UnitSnapshot {
  */
 export type Baseline = 'factory' | 'unknown'
 
+/** How a real session reached the unit. Simulator rehearsals are never recorded. */
+export type SessionMode = 'verify' | 'blind' | 'guided'
+export type SessionStatus = 'running' | 'finished' | 'stopped' | 'failed'
+
+/**
+ * The most recent real session, written as it progresses (see sync/progress.ts),
+ * so that an interruption can be reported and resumed. A stored record still
+ * 'running' that is not running in this page means the page was closed mid-session.
+ */
+export interface SessionRecord {
+  startedAt: string
+  endedAt: string | null
+  mode: SessionMode
+  /** 'sync' sends the plan; 'tool' is a one-off command, reported but not resumed. */
+  kind: 'sync' | 'tool'
+  /** What was run, e.g. "Sync" or the tool's title. */
+  title: string
+  /** Operations in the session, log-on and exit excluded. */
+  total: number
+  completed: number
+  status: SessionStatus
+  /** Title of the operation that was under way when the session ended. */
+  inFlight: string | null
+  dismissed: boolean
+}
+
 export interface SyncState {
   baseline: Baseline
   snapshot: UnitSnapshot
   lastSyncedAt: string | null
+  /** Optional: state saved before this existed has none. */
+  lastSession?: SessionRecord | null
 }
 
 export const emptySnapshot = (): UnitSnapshot => ({ settings: { ...FACTORY_SETTINGS }, residents: {}, codes: [] })
@@ -98,7 +141,7 @@ export const newProject = (): Project => ({
   codes: [],
 })
 
-export const newSyncState = (): SyncState => ({ baseline: 'unknown', snapshot: emptySnapshot(), lastSyncedAt: null })
+export const newSyncState = (): SyncState => ({ baseline: 'unknown', snapshot: emptySnapshot(), lastSyncedAt: null, lastSession: null })
 
 let counter = 0
 export const newId = (): string => `${Date.now().toString(36)}-${(counter++).toString(36)}`
