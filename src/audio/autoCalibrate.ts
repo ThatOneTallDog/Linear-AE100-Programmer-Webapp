@@ -47,7 +47,7 @@ export const NOISE_MS = 3000
 /** Keys outside the timing sweep are sent at least this long (and with at least this gap). */
 export const SAFE_TONE_MS = 150
 /** How long to listen after the last key of a stimulus before deciding it is over. */
-const LISTEN_MS: Record<Signal, number> = { status: 3000, login: 3000, interim: 2500, complete: 3000, exit: 3000, error: 3500 }
+const LISTEN_MS: Record<Signal, number> = { status: 3000, login: 3000, interim: 2500, complete: 3000, exit: 3000, error: 3500, poll: 3000 }
 /** Keep listening while something is still sounding, up to this much longer. */
 const MAX_EXTRA_LISTEN_MS = 5000
 /** Pause after the `*` that ends a probe. */

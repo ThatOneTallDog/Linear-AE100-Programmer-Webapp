@@ -43,6 +43,11 @@ export function acceptedPatterns(method: ProgrammingMethod, signal: Signal): Bee
     }
     case 'error':
       return [PROMPTS[method].error!]
+    case 'poll':
+      // Alternate (p.28): three short beeps if every sub-unit responds, two long if not; two long is
+      // that method's error pattern, so a failed poll is reported as an error. Standard: unverified by
+      // telephone; three short is its ordinary "complete" answer.
+      return [[S, S, S]]
   }
 }
 

@@ -161,7 +161,7 @@ export const build = {
 
   pollSubUnits(d: Dialect): Step[] {
     assertPhone('pollSubUnits', d.method)
-    return [...keys(`${code('pollSubUnits', d.method)}#`), expect('complete')]
+    return [...keys(`${code('pollSubUnits', d.method)}#`), expect('poll')]
   },
 
   /**

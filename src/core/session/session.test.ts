@@ -284,3 +284,20 @@ describe('runner behaviour when the unit objects', () => {
     expect(result.aborted).toBe(true)
   })
 })
+
+describe('poll sub-units', () => {
+  for (const method of ['standard', 'alternate'] as const) {
+    test(`${method}: the simulated unit's answer to 37 is judged a success`, async () => {
+      const d = { method, nameCase: 'title' as const }
+      const ops: RunnableOperation[] = [
+        { id: 'status', title: 'Wait for answer', steps: [expectSignal('status')] },
+        { id: 'login', title: 'Log on', steps: build.login(d, 1, '123456') },
+        { id: 'poll', title: 'Poll', steps: build.pollSubUnits(d) },
+        { id: 'exit', title: 'Exit', steps: build.exit(d) },
+      ]
+      const result = await runOperations(new SimulatorTransport(new Ae100Simulator()), ops, { method, mode: 'verify' })
+      expect(result.aborted).toBe(false)
+      expect(result.outcomes.map((o) => o.outcome)).toEqual(['ok', 'ok', 'ok', 'ok'])
+    })
+  }
+})

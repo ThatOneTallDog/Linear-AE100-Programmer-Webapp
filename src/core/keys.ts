@@ -14,6 +14,7 @@ export type Signal =
   | 'interim' // correct entry of an interim field
   | 'complete' // complete command accepted
   | 'exit' // leaving programming mode
+  | 'poll' // result of polling sub-units (37): all responded
   | 'error' // incorrect entry (p.15 table); expected only by the calibration probe for an unknown step number
 
 export type Step =
