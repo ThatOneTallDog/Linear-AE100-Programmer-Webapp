@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { type AudioProfile, DEFAULT_AUDIO_PROFILE, normalizeAudioProfile } from '../audio/profile'
 import { type Project, type SyncState, newProject, newSyncState } from '../core/model/types'
 
 /**
@@ -8,11 +9,13 @@ import { type Project, type SyncState, newProject, newSyncState } from '../core/
 export interface AppState {
   project: Project
   sync: SyncState
+  /** How tones are sent and beeps recognised for this site. */
+  audio: AudioProfile
 }
 
 const STORAGE_KEY = 'ae100-programmer.v1'
 
-export const freshState = (): AppState => ({ project: newProject(), sync: newSyncState() })
+export const freshState = (): AppState => ({ project: newProject(), sync: newSyncState(), audio: normalizeAudioProfile(DEFAULT_AUDIO_PROFILE) })
 
 export function parseState(json: string): AppState {
   const data = JSON.parse(json) as Partial<AppState>
@@ -23,6 +26,7 @@ export function parseState(json: string): AppState {
   return {
     project: { ...fresh.project, ...data.project, settings: { ...fresh.project.settings, ...data.project.settings } },
     sync: { ...fresh.sync, ...data.sync },
+    audio: normalizeAudioProfile(data.audio),
   }
 }
 
@@ -43,7 +47,8 @@ export function useAppState() {
   }, [state])
   const setProject = useCallback((update: (p: Project) => Project) => setState((s) => ({ ...s, project: update(s.project) })), [])
   const setSync = useCallback((update: (s: SyncState) => SyncState) => setState((s) => ({ ...s, sync: update(s.sync) })), [])
-  return { state, setState, setProject, setSync }
+  const setAudio = useCallback((update: (a: AudioProfile) => AudioProfile) => setState((s) => ({ ...s, audio: update(s.audio) })), [])
+  return { state, setState, setProject, setSync, setAudio }
 }
 
 export function download(filename: string, content: string, type: string): void {

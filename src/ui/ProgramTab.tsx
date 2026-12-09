@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AudioTransport, listAudioDevices } from '../audio/audioTransport'
+import { AudioTransport } from '../audio/audioTransport'
+import type { AudioProfile } from '../audio/profile'
 import { type Step, isKey, keys, renderSteps } from '../core/keys'
 import type { Issue } from '../core/model/validate'
 import { hasErrors } from '../core/model/validate'
@@ -9,12 +10,15 @@ import { type Dialect, build } from '../core/protocol/builders'
 import { type Decision, type Problem, type RunnableOperation, type Transport, runOperations } from '../core/session/runner'
 import { Ae100Simulator, SimulatorTransport } from '../core/session/simulator'
 import { type Change, DEFAULT_TIMING, applyChange, buildPlan, estimateMs } from '../core/sync/plan'
+import { AudioSetupFields } from './AudioSetupFields'
 
 interface Props {
   project: Project
   sync: SyncState
   issues: Issue[]
   setSync: (update: (s: SyncState) => SyncState) => void
+  audio: AudioProfile
+  setAudio: (update: (a: AudioProfile) => AudioProfile) => void
 }
 
 type Mode = 'verify' | 'blind' | 'guided' | 'simulator'
@@ -32,16 +36,10 @@ const formatDuration = (ms: number) => {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`
 }
 
-export function ProgramTab({ project, sync, issues, setSync }: Props) {
+export function ProgramTab({ project, sync, issues, setSync, audio: profile, setAudio }: Props) {
   const d: Dialect = useMemo(() => ({ method: project.method, nameCase: project.nameCase }), [project.method, project.nameCase])
   const [mode, setMode] = useState<Mode>('verify')
   const [password, setPassword] = useState('')
-  const [toneMs, setToneMs] = useState(DEFAULT_TIMING.toneMs)
-  const [gapMs, setGapMs] = useState(DEFAULT_TIMING.gapMs)
-  const [level, setLevel] = useState(0.3)
-  const [devices, setDevices] = useState<{ inputs: MediaDeviceInfo[]; outputs: MediaDeviceInfo[] }>({ inputs: [], outputs: [] })
-  const [inputId, setInputId] = useState('')
-  const [outputId, setOutputId] = useState('')
   const [running, setRunning] = useState(false)
   const [log, setLog] = useState<string[]>([])
   const [progress, setProgress] = useState<{ index: number; total: number; title: string } | null>(null)
@@ -57,21 +55,10 @@ export function ProgramTab({ project, sync, issues, setSync }: Props) {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight })
   }, [log])
 
-  const timing = useMemo(() => ({ ...DEFAULT_TIMING, toneMs, gapMs }), [toneMs, gapMs])
+  const timing = useMemo(() => ({ ...DEFAULT_TIMING, toneMs: profile.toneMs, gapMs: profile.gapMs }), [profile.toneMs, profile.gapMs])
   const blocked = hasErrors(issues)
   const plan = useMemo(() => (blocked ? null : buildPlan(project, sync.snapshot, sync.baseline)), [blocked, project, sync])
   const say = (line: string) => setLog((l) => [...l.slice(-400), line])
-
-  const refreshDevices = async () => {
-    try {
-      setDevices(await listAudioDevices())
-    } catch {
-      // No media devices API (insecure origin or unsupported browser).
-    }
-  }
-  useEffect(() => {
-    void refreshDevices()
-  }, [])
 
   const passwordOk = /^[0-9]{6}$/.test(password)
 
@@ -106,9 +93,15 @@ export function ProgramTab({ project, sync, issues, setSync }: Props) {
         transport = new SimulatorTransport(simRef.current, 0.1)
         say('Simulator: virtual AE-100 answered. This rehearsal does not change the record of the real unit.')
       } else {
-        audio = new AudioTransport({ outputDeviceId: outputId || undefined, inputDeviceId: inputId || undefined, level, listen: mode === 'verify' })
+        audio = new AudioTransport({
+          outputDeviceId: profile.outputDeviceId || undefined,
+          inputDeviceId: profile.inputDeviceId || undefined,
+          level: profile.level,
+          listen: mode === 'verify',
+          classifier: profile.classifier,
+          detector: profile.detector,
+        })
         await audio.start()
-        void refreshDevices()
         transport = audio
       }
       const result = await runOperations(transport, ops, {
@@ -206,43 +199,7 @@ export function ProgramTab({ project, sync, issues, setSync }: Props) {
         ))}
       </div>
 
-      {(mode === 'verify' || mode === 'blind') && (
-        <div className="form">
-          <label>
-            Play tones through
-            <select value={outputId} onChange={(e) => setOutputId(e.target.value)} disabled={!AudioTransport.outputSelectionSupported}>
-              <option value="">System default output</option>
-              {devices.outputs.map((o) => (
-                <option key={o.deviceId} value={o.deviceId}>{o.label || 'Output device'}</option>
-              ))}
-            </select>
-          </label>
-          {mode === 'verify' && (
-            <label>
-              Listen for beeps on
-              <select value={inputId} onChange={(e) => setInputId(e.target.value)}>
-                <option value="">System default microphone</option>
-                {devices.inputs.map((o) => (
-                  <option key={o.deviceId} value={o.deviceId}>{o.label || 'Input device'}</option>
-                ))}
-              </select>
-            </label>
-          )}
-          <label>
-            Tone length (ms)
-            <input type="number" min={60} max={500} value={toneMs} onChange={(e) => setToneMs(Number(e.target.value))} />
-          </label>
-          <label>
-            Gap between tones (ms)
-            <input type="number" min={60} max={1000} value={gapMs} onChange={(e) => setGapMs(Number(e.target.value))} />
-          </label>
-          <label>
-            Tone volume
-            <input type="range" min={0.05} max={1} step={0.05} value={level} onChange={(e) => setLevel(Number(e.target.value))} />
-          </label>
-          {!AudioTransport.outputSelectionSupported && <p className="hint">This browser cannot choose an output device; tones play on the system default.</p>}
-        </div>
-      )}
+      {(mode === 'verify' || mode === 'blind') && <AudioSetupFields audio={profile} setAudio={setAudio} listen={mode === 'verify'} disabled={running} />}
 
       <h2>2. What will be sent</h2>
       <fieldset disabled={running}>

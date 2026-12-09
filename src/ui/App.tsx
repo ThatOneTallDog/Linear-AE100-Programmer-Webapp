@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { validateProject } from '../core/model/validate'
+import { CalibrationTab } from './CalibrationTab'
 import { ImportExportTab } from './ImportExportTab'
 import { ProgramTab } from './ProgramTab'
 import { ReferenceTab } from './ReferenceTab'
@@ -7,11 +8,11 @@ import { RosterTab } from './RosterTab'
 import { SettingsTab } from './SettingsTab'
 import { useAppState } from './store'
 
-const TABS = ['Roster', 'Options', 'Import / Export', 'Program', 'Help & reference'] as const
+const TABS = ['Roster', 'Options', 'Import / Export', 'Calibrate', 'Program', 'Help & reference'] as const
 type Tab = (typeof TABS)[number]
 
 export function App() {
-  const { state, setState, setProject, setSync } = useAppState()
+  const { state, setState, setProject, setSync, setAudio } = useAppState()
   const [tab, setTab] = useState<Tab>('Roster')
   const issues = useMemo(() => validateProject(state.project), [state.project])
   const errors = issues.filter((i) => i.severity === 'error').length
@@ -42,7 +43,8 @@ export function App() {
         {tab === 'Roster' && <RosterTab project={state.project} issues={issues} setProject={setProject} />}
         {tab === 'Options' && <SettingsTab project={state.project} issues={issues} setProject={setProject} />}
         {tab === 'Import / Export' && <ImportExportTab state={state} setState={setState} />}
-        {tab === 'Program' && <ProgramTab project={state.project} sync={state.sync} issues={issues} setSync={setSync} />}
+        {tab === 'Calibrate' && <CalibrationTab project={state.project} audio={state.audio} setAudio={setAudio} />}
+        {tab === 'Program' && <ProgramTab project={state.project} sync={state.sync} issues={issues} setSync={setSync} audio={state.audio} setAudio={setAudio} />}
         {tab === 'Help & reference' && <ReferenceTab />}
       </main>
     </>
