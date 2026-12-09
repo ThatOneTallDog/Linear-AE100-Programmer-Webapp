@@ -28,6 +28,9 @@ src/audio/           Web Audio: DTMF generator, tone detector, beep classifier, 
 src/ui/              React screens; state in localStorage
   sites.ts           pure multi-site storage logic (migration, add/remove, backups)
   tabLock.ts         single active tab: Web Lock, BroadcastChannel, storage events (injected, tested in node)
+  compat.ts          feature detection and what each gap means (pure, tested in node)
+  mediaAccess.ts     microphone permission and audio devices, watched (injected, tested in node)
+  StatusBanners.tsx  the notices at the top of the page; dismissals.ts remembers which were dismissed
 ```
 
 The dependency direction is one way: `ui -> audio -> core`. `core` never imports from the other two.
@@ -103,6 +106,22 @@ crashes. A tab re-reads storage whenever it becomes active. "Use here" steals th
 the holder over the BroadcastChannel `ae100-programmer` whether a session is running; a busy answer
 refuses, no answer within 500 ms counts as hung. Without Web Locks each tab writes until it sees
 another tab's write, then turns read-only and offers a reload. Nothing is written on load.
+
+**Browser checks are feature detection, shown as notices.** `compat.ts` reads a capability snapshot of
+`window` once per page (secure context, writable localStorage via a probe key, Web Audio, getUserMedia,
+`AudioContext.setSinkId`, Web Locks, BroadcastChannel) and turns each gap into a finding that is
+blocking (nothing can be kept) or limited, with how to fix it and what still works; the browser's name
+is shown for context and never decides anything. `mediaAccess.ts` queries the microphone permission
+where the Permissions API knows it, lists devices, and re-checks on `devicechange`, on the permission's
+`change` event, when the page becomes visible and after the user's **Allow microphone** click (the only
+time the microphone is requested; the tracks are stopped at once). One instance per page
+(`useMediaAccess`) feeds the notices, the audio setup device lists and the Program tab's "unavailable"
+marks, so a grant anywhere refreshes them all. There is no speaker permission: the checks cover a saved
+output that is not connected, outputs left unnamed until the microphone is allowed, and no output at
+all, and a plain (non-DTMF) test tone lets the user check by ear. Dismissed notices are kept by finding
+id under their own key (`ae100-programmer.dismissed-notices`), never in the app's store, so read-only
+tabs may write it; a worse situation has a different id and shows again, and once the checks settle,
+dismissals of findings that went away are forgotten.
 
 **No secrets at rest.** The master password lives in component state for the session. Roster data is
 in localStorage and in files the user explicitly downloads.

@@ -34,6 +34,7 @@ th { font-size: 0.85rem; color: var(--muted); font-weight: 600; white-space: now
 .hint { font-size: 0.9rem; margin: 0.3rem 0; }
 .row { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; margin: 0.6rem 0; }
 .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0.8rem; margin: 0.6rem 0; }
+.form .wide { grid-column: 1 / -1; margin: 0; }
 .form label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.9rem; }
 fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0.6rem 0; }
 fieldset:where(:not(.plain)) label { display: block; margin: 0.3rem 0; }
@@ -46,16 +47,24 @@ fieldset.plain:disabled :is(input, select, textarea), fieldset:disabled .file { 
 .notice { border-left: 4px solid var(--accent); background: var(--panel); padding: 0.5rem 0.8rem; margin: 0.6rem 0; }
 .notice.error { border-color: var(--error); }
 .notice.warning { border-color: var(--warn); }
+.banners { margin: 0.6rem 0 0; }
+.banner { margin: 0.4rem 0; }
+.banner-line { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.banner-message { flex: 1 1 20rem; }
+.banner-details { font-size: 0.9rem; margin-top: 0.3rem; }
+.banner-details p { margin: 0.25rem 0; }
 .messages { padding-left: 1.2rem; }
 .messages .error, .row-issues.error { color: var(--error); }
 .messages .warning, .row-issues.warning { color: var(--warn); }
 .row-issues { font-size: 0.8rem; max-width: 22em; }
 .badge { display: inline-block; font-size: 0.75rem; padding: 0.05rem 0.45rem; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
-.badge.yes { color: var(--ok); } .badge.no { color: var(--error); } .badge.unverified { color: var(--warn); }
+.badge.yes { color: var(--ok); } .badge.no { color: var(--error); } .badge.unverified { color: var(--warn); } .badge.info { color: var(--accent); }
 .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0.6rem; }
-.mode { border: 1px solid var(--line); border-radius: 8px; padding: 0.6rem; display: grid; grid-template-columns: auto 1fr; gap: 0.1rem 0.5rem; cursor: pointer; }
+.mode { border: 1px solid var(--line); border-radius: 8px; padding: 0.6rem; display: grid; grid-template-columns: auto 1fr; align-content: start; gap: 0.1rem 0.5rem; cursor: pointer; }
 .mode.selected { border-color: var(--accent); background: var(--panel); }
 .mode span { grid-column: 2; font-size: 0.85rem; color: var(--muted); }
+.mode.unavailable strong { color: var(--muted); }
+.mode span.unavailable-reason { color: var(--error); }
 .plan li { margin: 0.3rem 0; }
 .plan .mono { font-size: 0.8rem; overflow-wrap: anywhere; }
 .keys { font-size: 1.3rem; letter-spacing: 0.1em; overflow-wrap: anywhere; }

@@ -1,7 +1,8 @@
 /**
  * Per-site audio setup: how tones reach the unit and how its beeps are recognised.
  * Saved with the site (localStorage and backups). Device ids are specific to this
- * browser; a missing device falls back to the system default.
+ * browser; a saved device that is not connected makes a session fail to start (setSinkId and
+ * getUserMedia reject), so the status banners and the audio setup fields say so.
  */
 import { DEFAULT_TIMING } from '../core/sync/plan'
 import { type ClassifierConfig, DEFAULT_CLASSIFIER, DEFAULT_TONE_DETECTOR, type ToneDetectorConfig } from './beepClassifier'

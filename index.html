@@ -7,6 +7,21 @@
   </head>
   <body>
     <div id="app"></div>
+    <noscript><p style="border-left: 4px solid #b42318; padding: 0.5rem 0.8rem; font-family: sans-serif">This app needs JavaScript. Turn it on for this site.</p></noscript>
+    <script>
+      // A browser too old to run the app (no JavaScript modules, or the app did not start) gets a notice
+      // instead of a blank page. The app replaces it if it starts after all.
+      (function () {
+        function tooOld() {
+          var app = document.getElementById('app')
+          if (app && !app.hasChildNodes()) {
+            app.innerHTML = '<p style="border-left: 4px solid #b42318; padding: 0.5rem 0.8rem; font-family: sans-serif">This browser cannot run the AE-100 Programmer. Open it in a current version of Chrome, Edge, Firefox or Safari.</p>'
+          }
+        }
+        if (!('noModule' in document.createElement('script'))) document.addEventListener('DOMContentLoaded', tooOld)
+        else window.addEventListener('load', function () { setTimeout(tooOld, 3000) })
+      })()
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

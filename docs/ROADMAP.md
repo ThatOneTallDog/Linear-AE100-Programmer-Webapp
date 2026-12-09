@@ -55,6 +55,8 @@ Protocol (open questions in PROTOCOL.md)
 - Fixed: Poll sub-units (37) in the Alternate method is judged against its documented answer.
 - Single active tab: other tabs of the app are read-only and follow its changes; "Use here" moves
   editing to another tab, but not while a programming or calibration session is running.
+- Browser and permission checks: notices at the top for missing features, microphone access and
+  audio devices (blocking or limited, with how to fix and what still works), and a test tone.
 
 ## 3. Not planned
 

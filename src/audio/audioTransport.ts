@@ -7,7 +7,7 @@ import type { Key } from '../core/keys'
 import type { BeepPattern } from '../core/protocol/beeps'
 import type { Transport } from '../core/session/runner'
 import { BeepClassifier, type ClassifierConfig, DEFAULT_CLASSIFIER, DEFAULT_TONE_DETECTOR, type ToneDetectorConfig, frameHasTone } from './beepClassifier'
-import { scheduleTone } from './dtmf'
+import { scheduleFrequencies, scheduleTone } from './dtmf'
 import { FRAME_MS as RECORD_FRAME_MS, type Recording, captureFrame, newRecording } from './recording'
 
 export interface AudioOptions {
@@ -22,6 +22,19 @@ export interface AudioOptions {
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+
+/** The AudioContext constructor (prefixed in old Safari), or null without Web Audio. */
+function audioContextClass(): typeof AudioContext | null {
+  const w = (typeof window !== 'undefined' ? window : globalThis) as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext }
+  return w.AudioContext ?? w.webkitAudioContext ?? null
+}
+
+function newAudioContext(): AudioContext {
+  const Ctx = audioContextClass()
+  if (!Ctx) throw new Error('This browser cannot play audio (no Web Audio). Use guided mode.')
+  return new Ctx()
+}
+
 const FRAME_MS = 10
 /** Ignore the microphone briefly after we stop sending, so our own tones are not counted. */
 const ECHO_GUARD_MS = 120
@@ -43,7 +56,7 @@ export class AudioTransport implements Transport {
 
   /** Must be called from a user gesture (browser autoplay and microphone rules). */
   async start(): Promise<void> {
-    const ctx = new AudioContext()
+    const ctx = newAudioContext()
     this.ctx = ctx
     const sinkable = ctx as AudioContext & { setSinkId?: (id: string) => Promise<void> }
     if (this.options.outputDeviceId && sinkable.setSinkId) await sinkable.setSinkId(this.options.outputDeviceId)
@@ -173,7 +186,24 @@ export class AudioTransport implements Transport {
   }
 }
 
-export async function listAudioDevices(): Promise<{ inputs: MediaDeviceInfo[]; outputs: MediaDeviceInfo[] }> {
-  const devices = await navigator.mediaDevices.enumerateDevices()
-  return { inputs: devices.filter((d) => d.kind === 'audioinput'), outputs: devices.filter((d) => d.kind === 'audiooutput') }
+/**
+ * A plain tone (one frequency, so no DTMF decoder takes it for a key) through the chosen output at the
+ * chosen level, so the user can hear where the tones go. Call from a click (autoplay rules). Rejects
+ * with NotFoundError if the output device is not connected.
+ */
+export async function playTestTone(options: { outputDeviceId?: string; level?: number; durationMs?: number } = {}): Promise<void> {
+  const ctx = newAudioContext()
+  try {
+    const sinkable = ctx as AudioContext & { setSinkId?: (id: string) => Promise<void> }
+    if (options.outputDeviceId && sinkable.setSinkId) await sinkable.setSinkId(options.outputDeviceId)
+    await ctx.resume()
+    const ms = options.durationMs ?? 600
+    scheduleFrequencies(ctx, ctx.destination, [TEST_TONE_HZ], ms, options.level ?? 0.3)
+    await sleep(ms + 80)
+  } finally {
+    await ctx.close().catch(() => {})
+  }
 }
+
+/** Not a DTMF frequency. */
+export const TEST_TONE_HZ = 440

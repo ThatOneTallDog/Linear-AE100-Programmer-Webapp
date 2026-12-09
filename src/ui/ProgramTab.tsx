@@ -12,8 +12,10 @@ import { Ae100Simulator, SimulatorTransport } from '../core/session/simulator'
 import { type Change, DEFAULT_TIMING, buildPlan, estimateMs } from '../core/sync/plan'
 import { type TrackedOperation, beginSession, dismissSession, endSession, isInterrupted, operationEnded, operationStarted, uncertainCount } from '../core/sync/progress'
 import { AudioSetupFields } from './AudioSetupFields'
+import { modeUnavailability } from './compat'
 import { GuidedIdleCountdown, ProblemIdleNotice, continueUnavailable, useProblemIdle } from './IdleCountdown'
 import { ResumeBanner } from './ResumeBanner'
+import { pageCapabilities, useMediaAccess } from './useMediaAccess'
 
 interface Props {
   project: Project
@@ -80,6 +82,10 @@ export function ProgramTab({ project, sync, issues, setSync, audio: profile, set
   useEffect(() => {
     onBusyChange?.(running || !!guided)
   }, [running, guided, onBusyChange])
+
+  // Modes this browser certainly cannot run (no Web Audio, microphone blocked or missing): marked, not hidden.
+  const media = useMediaAccess()
+  const unavailable = modeUnavailability(pageCapabilities(), media.state.settled ? media.mic : null)
 
   const timing = useMemo(() => ({ ...DEFAULT_TIMING, toneMs: profile.toneMs, gapMs: profile.gapMs }), [profile.toneMs, profile.gapMs])
   const blocked = hasErrors(issues)
@@ -283,10 +289,11 @@ export function ProgramTab({ project, sync, issues, setSync, audio: profile, set
       <h2>1. How the tones reach the unit</h2>
       <div className="modes">
         {MODES.map((m) => (
-          <label key={m.id} className={`mode ${mode === m.id ? 'selected' : ''}`}>
+          <label key={m.id} className={`mode ${mode === m.id ? 'selected' : ''} ${unavailable[m.id] ? 'unavailable' : ''}`}>
             <input type="radio" name="mode" checked={mode === m.id} onChange={() => setMode(m.id)} disabled={running} />
             <strong>{m.title}</strong>
             <span>{m.detail}</span>
+            {unavailable[m.id] && <span className="unavailable-reason">Unavailable here: {unavailable[m.id]}</span>}
           </label>
         ))}
       </div>

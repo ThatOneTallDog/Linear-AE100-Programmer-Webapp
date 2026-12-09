@@ -58,6 +58,26 @@ Dialers process microphone audio for speech and can damage tones. Read **Help & 
 before the first real call: turn off noise suppression, prefer a virtual audio cable, lengthen the tones
 if steps are rejected, and fall back to guided mode, which always works.
 
+## Browser requirements
+
+A current Chrome or Edge supports every feature. Firefox and Safari currently cannot choose the output
+device for the tones. The page checks what this browser can do (feature detection, not the browser's name) and shows a
+notice at the top for anything missing, with how to fix it and what still works:
+
+| Needed | Without it |
+| --- | --- |
+| Local storage that can be written | **Blocking:** nothing is kept after the page closes (private browsing, blocked site data, full storage). |
+| A secure page (HTTPS or `localhost`) | No microphone, output-device choice or tab lock. Guided and speaker-only modes still work. |
+| Web Audio | No tones and no beep detection: only guided mode works. |
+| Microphone (`getUserMedia`) and permission to use it | No speaker + microphone mode and no Calibrate on a call. The app asks only when you press **Allow microphone**. |
+| Output-device choice (`AudioContext.setSinkId`, Chromium) | Tones play on the system default output; make the virtual cable the default instead. |
+| Web Locks and `BroadcastChannel` | Weaker protection against editing in two tabs at once; use one tab at a time. |
+
+Browsers have no speaker permission. The notices say when the output device saved for the site is not
+connected or when none is listed, and **Play test tone** (Audio setup, Program and Calibrate tabs) plays
+a plain, non-keypad tone through the site's output so you can confirm it by ear. Chromium names speakers
+and virtual cables only after the microphone is allowed.
+
 ## Privacy and safety
 
 - Rosters and backups contain names, telephone numbers and door codes. `.gitignore` excludes `*.csv` and

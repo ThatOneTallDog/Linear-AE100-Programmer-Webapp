@@ -7,6 +7,7 @@ import { ReferenceTab } from './ReferenceTab'
 import { RosterTab } from './RosterTab'
 import { SettingsTab } from './SettingsTab'
 import { siteLabels, siteName } from './sites'
+import { StatusBanners } from './StatusBanners'
 import { useAppState } from './store'
 import { TabBanner } from './TabBanner'
 
@@ -40,6 +41,8 @@ export function App() {
   return (
     <>
       <header>
+        {/* Outside the read-only fieldset: browser checks and the microphone button work in any tab. */}
+        <StatusBanners audio={state.audio} busy={busy} />
         <h1>AE-100 Programmer{state.project.siteName ? `: ${state.project.siteName}` : ''}</h1>
         <p className="muted">
           Program a Linear AE-100 telephone entry system over a phone call. Your data stays in this browser.

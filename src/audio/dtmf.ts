@@ -18,7 +18,11 @@ export function dtmfFrequencies(key: Key): [low: number, high: number] {
  * avoids clicks, which voice codecs and DTMF decoders both dislike.
  */
 export function scheduleTone(ctx: AudioContext, destination: AudioNode, key: Key, durationMs: number, level = 0.3): void {
-  const [low, high] = dtmfFrequencies(key)
+  scheduleFrequencies(ctx, destination, dtmfFrequencies(key), durationMs, level)
+}
+
+/** Schedule a mix of sine tones (a DTMF pair, or one plain tone) with the same click-free envelope. */
+export function scheduleFrequencies(ctx: AudioContext, destination: AudioNode, frequencies: readonly number[], durationMs: number, level = 0.3): void {
   const start = ctx.currentTime + 0.02
   const end = start + durationMs / 1000
   const gain = ctx.createGain()
@@ -27,7 +31,7 @@ export function scheduleTone(ctx: AudioContext, destination: AudioNode, key: Key
   gain.gain.setValueAtTime(level, end - 0.005)
   gain.gain.linearRampToValueAtTime(0, end)
   gain.connect(destination)
-  for (const f of [low, high]) {
+  for (const f of frequencies) {
     const osc = ctx.createOscillator()
     osc.frequency.value = f
     osc.connect(gain)
