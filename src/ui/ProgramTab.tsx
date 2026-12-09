@@ -12,6 +12,7 @@ import { Ae100Simulator, SimulatorTransport } from '../core/session/simulator'
 import { type Change, DEFAULT_TIMING, buildPlan, estimateMs } from '../core/sync/plan'
 import { type TrackedOperation, beginSession, dismissSession, endSession, isInterrupted, operationEnded, operationStarted, uncertainCount } from '../core/sync/progress'
 import { AudioSetupFields } from './AudioSetupFields'
+import { GuidedIdleCountdown, ProblemIdleNotice, continueUnavailable, useProblemIdle } from './IdleCountdown'
 import { ResumeBanner } from './ResumeBanner'
 
 interface Props {
@@ -59,6 +60,7 @@ export function ProgramTab({ project, sync, issues, setSync, audio: profile, set
   const [log, setLog] = useState<string[]>([])
   const [progress, setProgress] = useState<{ index: number; total: number; title: string } | null>(null)
   const [problem, setProblem] = useState<{ problem: Problem; resolve: (d: Decision) => void } | null>(null)
+  const [idle, onIdleEvent] = useProblemIdle()
   const [guided, setGuided] = useState<{ ops: SessionOp[]; index: number; fullSync: boolean; skipped: number; previous: SessionRecord | null } | null>(null)
   const [rawKeys, setRawKeys] = useState('')
   const [utility, setUtility] = useState('relayRelease')
@@ -143,6 +145,7 @@ export function ProgramTab({ project, sync, issues, setSync, audio: profile, set
         signal: controller.signal,
         decide: (p) => new Promise<Decision>((resolve) => setProblem({ problem: p, resolve })),
         onEvent: (e) => {
+          onIdleEvent(e, say)
           if (e.type === 'operation-start') {
             setProgress({ index: e.index, total: e.total, title: e.operation.title })
             say(`▶ ${e.operation.title}`)
@@ -369,9 +372,10 @@ export function ProgramTab({ project, sync, issues, setSync, audio: profile, set
           <p>
             During “{problem.problem.operation.title}” the app heard <strong>{describePattern(problem.problem.heard)}</strong> (attempt {problem.problem.attempt}).
           </p>
+          <ProblemIdleNotice idle={idle} problem={problem.problem} simulated={mode === 'simulator'} />
           <div className="row">
             {(['retry', 'continue', 'skip', 'abort'] as const).map((choice) => (
-              <button key={choice} onClick={() => { setProblem(null); problem.resolve(choice) }}>
+              <button key={choice} disabled={choice === 'continue' && continueUnavailable(idle, problem.problem)} onClick={() => { setProblem(null); problem.resolve(choice) }}>
                 {{ retry: 'Clear and retry this step', continue: 'It was accepted, continue', skip: 'Skip this step', abort: 'Stop the session' }[choice]}
               </button>
             ))}
@@ -384,6 +388,7 @@ export function ProgramTab({ project, sync, issues, setSync, audio: profile, set
           <h3>
             Step {guided.index + 1} of {guided.ops.length}: {g.title}
           </h3>
+          {g.id !== 'login' && <GuidedIdleCountdown key={guided.index} method={project.method} />}
           <p>Press these keys on your dialer's keypad:</p>
           <p className="keys mono">{renderSteps(g.steps)}</p>
           <p className="hint">
